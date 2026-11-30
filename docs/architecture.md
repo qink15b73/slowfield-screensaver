@@ -53,6 +53,9 @@ scene to render identically:
   backlog catch-up, and renders its precomputed exact \(\pi(n)\) staircase
   alongside a numerical \(\operatorname{Li}(n)\) comparison curve when space
   permits.
+- Zeta Field evaluates the eta-series analytic continuation of
+  \(\zeta(\tfrac12+it)\) along a bounded precomputed critical-line path; it
+  renders at most 45 frames per second.
 - Flock Field advances a bounded fixed 60 Hz simulation accumulator.
 - Boltzmann Field advances a capped fixed 60 Hz hard-disk simulation and bounds
   its spatial-grid workload to 420 full-screen particles (120 in preview).

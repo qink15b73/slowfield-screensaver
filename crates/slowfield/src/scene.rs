@@ -2,6 +2,7 @@ mod boltzmann;
 mod flock;
 mod gravity;
 mod prime;
+mod zeta;
 
 use slowfield_core::{FlockFieldSettings, GravityFieldSettings, SceneId};
 
@@ -67,6 +68,7 @@ pub fn available_scenes() -> &'static [SceneId] {
         SceneId::Gravity,
         SceneId::Flock,
         SceneId::Boltzmann,
+        SceneId::Zeta,
     ]
 }
 
@@ -89,5 +91,6 @@ pub fn create_scene(
             gravity_settings,
         )),
         SceneId::Boltzmann => Box::new(boltzmann::BoltzmannScene::new(preview, launch_seed)),
+        SceneId::Zeta => Box::new(zeta::ZetaScene::new(preview)),
     }
 }

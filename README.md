@@ -3,7 +3,7 @@
 *A quiet collection of slow generative fields for Windows.*
 
 Slowfield will become one self-contained Windows screen saver, `slowfield.scr`.
-It begins with four independent visual systems that are being consolidated into
+It begins with five independent visual systems that are being consolidated into
 one Rust application:
 
 - **Prime Field** — an Ulam-prime spiral whose spacing follows the continuous
@@ -13,6 +13,9 @@ one Rust application:
 - **Flock Field** — a fixed-step predator/prey flocking simulation.
 - **Boltzmann Field** — a bounded hard-disk gas visualisation with velocity
   statistics and coarse-grained entropy history.
+- **Zeta Field** — a slowly extending polar curve
+  \(w(t)=\zeta(\tfrac12+it)\), crossing known non-trivial zeros on the
+  critical line.
 
 ## Gallery
 
@@ -23,6 +26,8 @@ Each image is an actual 5-second frame from the Windows live-preview mode.
 | ![Prime Field: five seconds into the Ulam-prime reveal](docs/screenshots/prime-field.png) | ![Gravity Field: five seconds into the procedural black-hole scene](docs/screenshots/gravity-field.png) |
 | Flock Field | Boltzmann Field |
 | ![Flock Field: five seconds into the flock simulation](docs/screenshots/flock-field.png) | ![Boltzmann Field: five seconds into the hard-disk gas simulation](docs/screenshots/boltzmann-field.png) |
+| Zeta Field | |
+| ![Zeta Field: five seconds into the complex zeta curve](docs/screenshots/zeta-field.png) | |
 
 The working default chooses one available field randomly at launch. The native
 `/c` settings window permits choosing one fixed field and adjusting the
@@ -66,12 +71,15 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The shared Windows host renders Prime Field, Gravity Field, Flock Field, and
-Boltzmann Field. Boltzmann Field is a pedagogical hard-disk gas simulation, not
-a numerical proof of the Boltzmann--Grad limit: its colour encodes current
-velocity rather than particle species, and it caps its 60 Hz particle workload.
-Its lower chart uses amber for the coarse-grained velocity entropy, and a cyan
-baseline/marker for the logarithmically scaled relative kinetic-energy error.
+The shared Windows host renders Prime Field, Gravity Field, Flock Field,
+Boltzmann Field, and Zeta Field. Boltzmann Field is a pedagogical hard-disk gas
+simulation, not a numerical proof of the Boltzmann--Grad limit: its colour
+encodes current velocity rather than particle species, and it caps its 60 Hz
+particle workload. Its lower chart uses amber for the coarse-grained velocity
+entropy, and a cyan baseline/marker for the logarithmically scaled relative
+kinetic-energy error. Zeta Field evaluates the eta-series analytic continuation
+along \(\operatorname{Re}(s)=\tfrac12\), rather than applying the divergent
+Dirichlet series there.
 Gravity embeds its canonical GLSL source at build time, uses the migrated
 864-scene catalogue, and permits one GPU frame in flight. `legacy/` contains
 historical builds but is not a Slowfield entry point.
