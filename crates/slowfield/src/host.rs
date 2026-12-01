@@ -111,12 +111,27 @@ struct App {
     device_context: HDC,
     render_context: HGLRC,
     mode: RunMode,
-    launch: Instant,
+    scene_started_at: Instant,
+    session: SceneSession,
     scene: Box<dyn Scene>,
 }
 
+#[derive(Clone, Copy)]
+struct SceneSession {
+    current_scene: SceneId,
+    random_handoffs: bool,
+    random_state: u32,
+    gravity_settings: GravityFieldSettings,
+    flock_settings: FlockFieldSettings,
+}
+
 impl App {
-    unsafe fn create(window: HWND, mode: RunMode, scene: Box<dyn Scene>) -> Result<Self, String> {
+    unsafe fn create(
+        window: HWND,
+        mode: RunMode,
+        scene: Box<dyn Scene>,
+        session: SceneSession,
+    ) -> Result<Self, String> {
         let device_context = unsafe { GetDC(window) };
         if device_context.is_null() {
             return Err("Could not acquire a drawing surface.".into());
@@ -193,7 +208,8 @@ impl App {
             device_context,
             render_context,
             mode,
-            launch: Instant::now(),
+            scene_started_at: Instant::now(),
+            session,
             scene,
         };
         if let Err(error) = unsafe { app.scene.activate() } {
@@ -219,16 +235,45 @@ impl App {
 
     unsafe fn render(&mut self) {
         let frame = Frame {
-            elapsed_seconds: self.launch.elapsed().as_secs_f32(),
+            elapsed_seconds: self.scene_started_at.elapsed().as_secs_f32(),
+        };
+        if self.session.random_handoffs
+            && self.scene.ready_to_handoff(frame)
+            && unsafe { self.handoff_to_next_random_scene() }.is_err()
+        {
+            unsafe { PostMessageA(self.window, WM_CLOSE, 0, 0) };
+            return;
+        }
+        let frame = Frame {
+            elapsed_seconds: self.scene_started_at.elapsed().as_secs_f32(),
         };
         if unsafe { self.scene.render(frame) } {
             unsafe { self.scene.prepare_present(frame) };
             let succeeded = unsafe { SwapBuffers(self.device_context) } != 0;
             let presented_frame = Frame {
-                elapsed_seconds: self.launch.elapsed().as_secs_f32(),
+                elapsed_seconds: self.scene_started_at.elapsed().as_secs_f32(),
             };
             unsafe { self.scene.presented(presented_frame, succeeded) };
         }
+    }
+
+    unsafe fn handoff_to_next_random_scene(&mut self) -> Result<(), String> {
+        self.session.random_state = next_random_state(self.session.random_state);
+        let next_scene = next_random_scene(self.session.current_scene, self.session.random_state);
+        let mut replacement = create_scene(
+            next_scene,
+            false,
+            self.session.random_state,
+            self.session.gravity_settings,
+            self.session.flock_settings,
+        );
+        unsafe { replacement.activate() }?;
+        unsafe { self.scene.deactivate() };
+        self.scene = replacement;
+        self.session.current_scene = next_scene;
+        self.scene_started_at = Instant::now();
+        unsafe { self.resize() };
+        Ok(())
     }
 
     unsafe fn destroy(&mut self) {
@@ -1327,7 +1372,21 @@ pub unsafe fn run(command: Command) -> i32 {
         config.gravity,
         config.flock,
     );
-    let app = match unsafe { App::create(window, mode, scene) } {
+    let app = match unsafe {
+        App::create(
+            window,
+            mode,
+            scene,
+            SceneSession {
+                current_scene: scene_id,
+                random_handoffs: mode == RunMode::Fullscreen
+                    && matches!(config.launch_selection, LaunchSelection::Random),
+                random_state: launch_seed,
+                gravity_settings: config.gravity,
+                flock_settings: config.flock,
+            },
+        )
+    } {
         Ok(app) => app,
         Err(message) => {
             for background in background_windows {
@@ -1389,10 +1448,34 @@ fn hwnd_from(handle: WindowHandle) -> HWND {
 fn choose_scene(
     selection: LaunchSelection,
 ) -> Result<(SceneId, u32), slowfield_core::SceneSelectionError> {
-    let seed = SystemTime::now()
+    let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos() as u64);
+    // Windows' wall clock may advance in coarse increments. Selecting with its
+    // unmodified low bits biases `timestamp % scene_count` toward one field.
+    let seed = mix_launch_seed(timestamp);
     select_scene(selection, available_scenes(), seed).map(|scene| (scene, seed as u32))
+}
+
+fn mix_launch_seed(mut value: u64) -> u64 {
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^ (value >> 31)
+}
+
+fn next_random_state(state: u32) -> u32 {
+    state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+}
+
+fn next_random_scene(current: SceneId, random_state: u32) -> SceneId {
+    let alternatives = available_scenes()
+        .iter()
+        .copied()
+        .filter(|scene| *scene != current)
+        .collect::<Vec<_>>();
+    alternatives[(random_state as usize) % alternatives.len()]
 }
 
 /// Loads a complete Slowfield schema v2 when available. The original v1 schema
@@ -1750,8 +1833,10 @@ fn show_message(text: &CStr, flags: u32) {
 #[cfg(test)]
 mod tests {
     use super::{
-        DisplayBounds, DisplayMonitor, DpiAwareness, background_display_bounds, primary_display,
+        DisplayBounds, DisplayMonitor, DpiAwareness, background_display_bounds, mix_launch_seed,
+        next_random_scene, next_random_state, primary_display,
     };
+    use slowfield_core::SceneId;
 
     fn display(x: i32, is_primary: bool) -> DisplayMonitor {
         DisplayMonitor {
@@ -1812,5 +1897,27 @@ mod tests {
                 ..secondary.bounds
             }]
         );
+    }
+
+    #[test]
+    fn random_handoff_never_immediately_repeats_the_current_scene() {
+        for scene in SceneId::ALL {
+            for state in 0..16 {
+                assert_ne!(next_random_scene(scene, state), scene);
+            }
+        }
+    }
+
+    #[test]
+    fn random_handoff_state_is_deterministic() {
+        assert_eq!(next_random_state(0x1234_5678), 0x7543_2777);
+    }
+
+    #[test]
+    fn mixed_coarse_clock_ticks_do_not_always_select_the_first_scene() {
+        let selected_indices = (0..32)
+            .map(|tick| mix_launch_seed(tick * 10_000_000) as usize % SceneId::ALL.len())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert!(selected_indices.len() > 1);
     }
 }

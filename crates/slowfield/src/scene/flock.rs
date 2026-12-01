@@ -812,6 +812,8 @@ fn mix_random(mut value: u32) -> u32 {
 
 /// Flock Field owns a fixed 60 Hz simulation clock while the Slowfield host
 /// remains responsible for waking and presenting the OpenGL window.
+const HANDOFF_SECONDS: f32 = 240.0;
+
 pub struct FlockScene {
     viewport: Viewport,
     simulation: FlockSimulation,
@@ -915,6 +917,10 @@ impl Scene for FlockScene {
             glEnd();
         }
         true
+    }
+
+    fn ready_to_handoff(&self, frame: Frame) -> bool {
+        frame.elapsed_seconds >= HANDOFF_SECONDS
     }
 
     unsafe fn prepare_present(&mut self, _frame: Frame) {}

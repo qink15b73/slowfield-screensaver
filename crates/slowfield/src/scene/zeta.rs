@@ -466,6 +466,10 @@ impl Scene for ZetaScene {
         true
     }
 
+    fn ready_to_handoff(&self, frame: Frame) -> bool {
+        frame.elapsed_seconds >= CYCLE_SECONDS
+    }
+
     unsafe fn prepare_present(&mut self, _frame: Frame) {}
 
     unsafe fn presented(&mut self, _frame: Frame, _succeeded: bool) {}

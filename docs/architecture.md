@@ -58,9 +58,15 @@ scene to render identically:
   renders at most 45 frames per second.
 - Flock Field advances a bounded fixed 60 Hz simulation accumulator.
 - Boltzmann Field advances a capped fixed 60 Hz hard-disk simulation and bounds
-  its spatial-grid workload to 420 full-screen particles (120 in preview).
+  its spatial-grid workload to 900 full-screen particles (180 in preview).
 - Gravity Field preserves one-frame-in-flight GPU fencing and skips work while
   the GPU is busy.
+
+In full-screen Random mode, a scene hands off to a different field only at its
+own cycle boundary: Prime after reveal plus hold, Gravity on its catalogue
+advance, Boltzmann after its 105-second reset, Zeta after its 140-second path,
+and Flock after 240 seconds. A fixed scene selection retains that field and its
+normal internal refresh behavior indefinitely.
 
 ## Full-screen display policy
 

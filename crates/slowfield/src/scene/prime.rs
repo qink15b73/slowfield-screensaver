@@ -562,6 +562,11 @@ impl Scene for PrimeScene {
         true
     }
 
+    fn ready_to_handoff(&self, frame: Frame) -> bool {
+        !self.preview
+            && frame.elapsed_seconds - self.scene_started_at >= GROWTH_SECONDS + HOLD_SECONDS
+    }
+
     unsafe fn prepare_present(&mut self, _frame: Frame) {}
 
     unsafe fn presented(&mut self, _frame: Frame, _succeeded: bool) {}

@@ -409,6 +409,10 @@ impl Scene for GravityScene {
         true
     }
 
+    fn ready_to_handoff(&self, frame: Frame) -> bool {
+        frame.elapsed_seconds - self.scene_started_at >= GRAVITY_SCENE_DURATION_SECONDS
+    }
+
     unsafe fn prepare_present(&mut self, frame: Frame) {
         let gl = self.gl.as_ref().expect("Gravity Field must be activated");
         self.frame_submitted_at = frame.elapsed_seconds;

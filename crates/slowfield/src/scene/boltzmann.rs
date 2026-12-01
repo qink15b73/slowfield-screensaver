@@ -11,11 +11,11 @@ use windows_sys::Win32::Graphics::OpenGL::*;
 
 use crate::scene::{Frame, Scene, Viewport};
 
-const FULL_PARTICLE_COUNT: usize = 420;
-const PREVIEW_PARTICLE_COUNT: usize = 120;
+const FULL_PARTICLE_COUNT: usize = 900;
+const PREVIEW_PARTICLE_COUNT: usize = 180;
 const MINIMUM_PARTICLE_COUNT: usize = 12;
-const MINIMUM_RADIUS: f32 = 2.0;
-const TARGET_RADIUS_RATIO: f32 = 0.115;
+const MINIMUM_RADIUS: f32 = 1.2;
+const TARGET_RADIUS_RATIO: f32 = 0.065;
 const TARGET_OCCUPANCY: f32 = 0.07;
 const SIMULATION_STEP_SECONDS: f32 = 1.0 / 60.0;
 const MAXIMUM_STEPS_PER_RENDER: usize = 6;
@@ -225,7 +225,11 @@ impl HardDiskSimulation {
             .sqrt()
             .mul_add(TARGET_RADIUS_RATIO, 0.0)
             .max(MINIMUM_RADIUS);
-        self.speed_scale = self.width.min(self.height).max(64.0) * 0.145;
+        // Smaller disks need a correspondingly shorter per-step travel to
+        // avoid missing contacts at the fixed 60 Hz simulation rate. This also
+        // lets the coarse-grained velocity entropy develop over more of the
+        // field's phase instead of immediately reaching its plateau.
+        self.speed_scale = self.width.min(self.height).max(64.0) * 0.105;
         self.velocity_extent = self.speed_scale * 1.75;
         self.resize_grid();
         self.reset();
@@ -980,6 +984,10 @@ impl Scene for BoltzmannScene {
         true
     }
 
+    fn ready_to_handoff(&self, frame: Frame) -> bool {
+        frame.elapsed_seconds >= PHASE_SECONDS
+    }
+
     unsafe fn prepare_present(&mut self, _frame: Frame) {}
 
     unsafe fn presented(&mut self, _frame: Frame, _succeeded: bool) {}
@@ -1032,7 +1040,10 @@ unsafe fn emit_disk(center_x: f32, center_y: f32, radius: f32, color: Color) {
 
 #[cfg(test)]
 mod tests {
-    use super::{HardDiskSimulation, Particle, VELOCITY_BINS, Vec2, hue_to_color, shannon_entropy};
+    use super::{
+        FULL_PARTICLE_COUNT, HardDiskSimulation, Particle, VELOCITY_BINS, Vec2, hue_to_color,
+        shannon_entropy,
+    };
 
     const STEP: f32 = 1.0 / 60.0;
 
@@ -1090,6 +1101,14 @@ mod tests {
         let simulation = HardDiskSimulation::new(640.0, 480.0, 96, 7);
         assert!((0.0..=1.0).contains(&simulation.normalized_velocity_entropy()));
         assert_eq!(VELOCITY_BINS, 12);
+    }
+
+    #[test]
+    fn denser_full_field_uses_more_and_smaller_disks() {
+        let large_world = HardDiskSimulation::new(1_000.0, 640.0, FULL_PARTICLE_COUNT, 7);
+        let prior_scale = ((1_000.0_f32 * 640.0 / 420.0).sqrt() * 0.115).max(2.0);
+        assert_eq!(large_world.particles.len(), FULL_PARTICLE_COUNT);
+        assert!(large_world.radius < prior_scale);
     }
 
     #[test]

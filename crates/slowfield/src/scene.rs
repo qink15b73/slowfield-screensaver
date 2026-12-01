@@ -39,6 +39,13 @@ pub trait Scene {
     /// queue of expensive frames.
     unsafe fn render(&mut self, frame: Frame) -> bool;
 
+    /// Reports a scene-owned cycle boundary at which Random mode may hand the
+    /// OpenGL host to a different field. Fixed selection ignores this signal,
+    /// preserving the field's existing internal refresh behavior.
+    fn ready_to_handoff(&self, _frame: Frame) -> bool {
+        false
+    }
+
     /// Called after drawing and immediately before the host presents. Fields
     /// with GPU fences insert their fence here, preserving the ordering between
     /// drawing and the host-owned buffer swap.
