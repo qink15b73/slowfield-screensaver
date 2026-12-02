@@ -24,14 +24,15 @@ calling Win32 or OpenGL entry points. This permits drivers to synchronously
 dispatch nested window messages during presentation without re-borrowing the
 same Rust state.
 
-Initial scenes are Prime Field, Gravity Field, Flock Field, and Boltzmann Field.
-New fields must fit the same contract and keep all resource ownership inside the
-one process.
+Initial scenes are Prime Field, Gravity Field, Flock Field, Boltzmann Field,
+Zeta Field, and Three Body Field. New fields must fit the same contract and keep
+all resource ownership inside the one process.
 
-Prime Field, Gravity Field, Flock Field, and Boltzmann Field have entered the
-shared host. Gravity's canonical GLSL fragment program is embedded at compile
-time; its finite 864-scene catalogue advances every 45 seconds and its renderer
-owns a one-frame-in-flight GPU back-pressure policy.
+Prime Field, Gravity Field, Flock Field, Boltzmann Field, Zeta Field, and Three
+Body Field have entered the shared host. Gravity's canonical GLSL fragment
+program is embedded at compile time; its finite 864-scene catalogue advances
+every 45 seconds and its renderer owns a one-frame-in-flight GPU back-pressure
+policy.
 
 The former standalone implementations are isolated under `legacy/`. They are
 read-only behavior references, never child applications or fallback builds.
@@ -61,12 +62,20 @@ scene to render identically:
   its spatial-grid workload to 900 full-screen particles (180 in preview).
 - Gravity Field preserves one-frame-in-flight GPU fencing and skips work while
   the GPU is busy.
+- Three Body Field advances a bounded 480 Hz planar three-body integration at a
+  0.55 simulation-time scale. Stable candidates are screened before display; a
+  small wildcard fraction skips that screen. Its camera follows the mass-weighted
+  barycentre and fixes one world-space framing for the whole configuration
+  instead of tracking the bodies' current extent. It renders at most 60 frames
+  per second. Trail history is capped at 240 points per body (96 in preview),
+  with older samples fading toward the background.
 
 In full-screen Random mode, a scene hands off to a different field only at its
 own cycle boundary: Prime after reveal plus hold, Gravity on its catalogue
 advance, Boltzmann after its 105-second reset, Zeta after its 140-second path,
-and Flock after 240 seconds. A fixed scene selection retains that field and its
-normal internal refresh behavior indefinitely.
+Three Body after its 150-second cycle, and Flock after 240 seconds. A fixed
+selection retains that field and its normal internal refresh behavior
+indefinitely.
 
 ## Full-screen display policy
 

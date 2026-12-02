@@ -8,15 +8,17 @@ pub enum SceneId {
     Flock,
     Boltzmann,
     Zeta,
+    ThreeBody,
 }
 
 impl SceneId {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Prime,
         Self::Gravity,
         Self::Flock,
         Self::Boltzmann,
         Self::Zeta,
+        Self::ThreeBody,
     ];
 
     pub const fn display_name(self) -> &'static str {
@@ -26,6 +28,7 @@ impl SceneId {
             Self::Flock => "Flock Field",
             Self::Boltzmann => "Boltzmann Field",
             Self::Zeta => "Zeta Field",
+            Self::ThreeBody => "Three Body Field",
         }
     }
 
@@ -36,6 +39,7 @@ impl SceneId {
             Self::Flock => 3,
             Self::Boltzmann => 4,
             Self::Zeta => 5,
+            Self::ThreeBody => 6,
         }
     }
 
@@ -46,6 +50,7 @@ impl SceneId {
             3 => Some(Self::Flock),
             4 => Some(Self::Boltzmann),
             5 => Some(Self::Zeta),
+            6 => Some(Self::ThreeBody),
             _ => None,
         }
     }
@@ -176,6 +181,7 @@ mod tests {
             LaunchSelection::Fixed(SceneId::Flock),
             LaunchSelection::Fixed(SceneId::Boltzmann),
             LaunchSelection::Fixed(SceneId::Zeta),
+            LaunchSelection::Fixed(SceneId::ThreeBody),
         ] {
             assert_eq!(
                 LaunchSelection::from_storage(selection.storage_value()),

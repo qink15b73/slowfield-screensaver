@@ -607,6 +607,7 @@ unsafe fn create_settings_controls(window: HWND, config: SlowfieldConfig) {
         c"Flock Field",
         c"Boltzmann Field",
         c"Zeta Field",
+        c"Three Body Field",
     ] {
         unsafe { SendMessageA(selection, CB_ADDSTRING, 0, label.as_ptr() as isize) };
     }
@@ -617,6 +618,7 @@ unsafe fn create_settings_controls(window: HWND, config: SlowfieldConfig) {
         LaunchSelection::Fixed(SceneId::Flock) => 3,
         LaunchSelection::Fixed(SceneId::Boltzmann) => 4,
         LaunchSelection::Fixed(SceneId::Zeta) => 5,
+        LaunchSelection::Fixed(SceneId::ThreeBody) => 6,
     };
     unsafe { SendMessageA(selection, CB_SETCURSEL, selection_index, 0) };
 
@@ -926,6 +928,7 @@ unsafe fn read_settings_controls(window: HWND) -> Option<SlowfieldConfig> {
         3 => LaunchSelection::Fixed(SceneId::Flock),
         4 => LaunchSelection::Fixed(SceneId::Boltzmann),
         5 => LaunchSelection::Fixed(SceneId::Zeta),
+        6 => LaunchSelection::Fixed(SceneId::ThreeBody),
         _ => return None,
     };
     let gravity = GravityFieldSettings {

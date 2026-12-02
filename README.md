@@ -3,7 +3,7 @@
 *A quiet collection of slow generative fields for Windows.*
 
 Slowfield will become one self-contained Windows screen saver, `slowfield.scr`.
-It begins with five independent visual systems that are being consolidated into
+It begins with six independent visual systems that are being consolidated into
 one Rust application:
 
 - **Prime Field** — an Ulam-prime spiral whose spacing follows the continuous
@@ -16,24 +16,29 @@ one Rust application:
 - **Zeta Field** — a slowly extending polar curve
   \(w(t)=\zeta(\tfrac12+it)\), crossing known non-trivial zeros on the
   critical line.
+- **Three Body Field** — a seeded hierarchical three-body simulation. Candidate
+  systems are screened with a bounded trial integration before display; a small
+  fraction deliberately skips that screen so an ejection or collision can
+  occasionally play out. Each configuration uses one fixed camera distance, so
+  the field does not zoom in and out as the bodies move.
 
 ## Gallery
 
-Each image is an actual 5-second frame from the Windows live-preview mode.
+Each screenshot is an actual 5-second frame from the Windows live-preview mode.
 
 | Prime Field | Gravity Field |
 | --- | --- |
 | ![Prime Field: five seconds into the Ulam-prime reveal](docs/screenshots/prime-field.png) | ![Gravity Field: five seconds into the procedural black-hole scene](docs/screenshots/gravity-field.png) |
 | Flock Field | Boltzmann Field |
 | ![Flock Field: five seconds into the flock simulation](docs/screenshots/flock-field.png) | ![Boltzmann Field: five seconds into the hard-disk gas simulation](docs/screenshots/boltzmann-field.png) |
-| Zeta Field | |
-| ![Zeta Field: five seconds into the complex zeta curve](docs/screenshots/zeta-field.png) | |
+| Zeta Field | Three Body Field |
+| ![Zeta Field: five seconds into the complex zeta curve](docs/screenshots/zeta-field.png) | A seeded hierarchical triple with a screened lifetime; this field intentionally has no historical screenshot. |
 
 The working default chooses one available field randomly at launch. The native
 `/c` settings window permits choosing one fixed field and adjusting the
-migrated Gravity/Flock controls. Boltzmann Field has no user-exposed controls:
-it bounds its particle workload internally. The first consolidation release
-does not change fields during an active saver session.
+migrated Gravity/Flock controls. Boltzmann Field and Three Body Field have no
+user-exposed controls: both bound their workloads internally. The first
+consolidation release does not change fields during an active saver session.
 
 In full-screen saver mode, Slowfield renders on the Windows primary display.
 Every other display is covered by a black, topmost background window; no second
@@ -45,7 +50,8 @@ per-monitor DPI aware so these windows align with mixed-scaling displays.
 The repository is in a controlled migration. The active product source is the
 Rust workspace. The original Prime Field, Gravity Field, and Flock Field
 implementations now live under `legacy/` only as behavior references; they are
-not built or shipped by Slowfield. Boltzmann Field is a native Slowfield scene.
+not built or shipped by Slowfield. Boltzmann Field, Zeta Field, and Three Body
+Field are native Slowfield scenes.
 
 The detailed migration sequence is tracked in
 [issue #1](https://github.com/qink15b73/slowfield-screensaver/issues/1).
@@ -72,17 +78,33 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 The shared Windows host renders Prime Field, Gravity Field, Flock Field,
-Boltzmann Field, and Zeta Field. Boltzmann Field is a pedagogical hard-disk gas
-simulation, not a numerical proof of the Boltzmann--Grad limit: its colour
-encodes current velocity rather than particle species, and it caps its 60 Hz
-particle workload. Its lower chart uses amber for the coarse-grained velocity
-entropy, and a cyan baseline/marker for the logarithmically scaled relative
-kinetic-energy error. Zeta Field evaluates the eta-series analytic continuation
-along \(\operatorname{Re}(s)=\tfrac12\), rather than applying the divergent
-Dirichlet series there.
-Gravity embeds its canonical GLSL source at build time, uses the migrated
-864-scene catalogue, and permits one GPU frame in flight. `legacy/` contains
-historical builds but is not a Slowfield entry point.
+Boltzmann Field, Zeta Field, and Three Body Field. Boltzmann Field is a
+pedagogical hard-disk gas simulation, not a numerical proof of the
+Boltzmann--Grad limit: its colour encodes current velocity rather than particle
+species, and it caps its 60 Hz particle workload. Its lower chart uses amber for
+the coarse-grained velocity entropy, and a cyan baseline/marker for the
+logarithmically scaled relative kinetic-energy error. Zeta Field evaluates the
+eta-series analytic continuation along \(\operatorname{Re}(s)=\tfrac12\),
+rather than applying the divergent Dirichlet series there. Three Body Field
+samples a mostly hierarchical triple, screens candidates with a bounded trial
+integration, and treats its energy-drift chart as a self-check rather than a
+proof of long-term predictability. Its wildcard configurations may eject or
+collide on screen. Gravity embeds its canonical GLSL source at build time, uses
+the migrated 864-scene catalogue, and permits one GPU frame in flight. `legacy/`
+contains historical builds but is not a Slowfield entry point.
+
+The Three Body Field's lower charts are integration diagnostics, not additional
+physics:
+
+- **ENERGY DRIFT** plots \(|E(t)-E(0)|/|E(0)|\) on a logarithmic scale. A flat
+  line near \(10^{-9}\) means the fixed-step integrator is tracking the
+  trajectory well; a jump usually marks a close encounter.
+- **MIN SEPARATION** plots the smallest pairwise distance over time. Dips show
+  near encounters; screened stable systems stay above the trial threshold, while
+  a wildcard may fall toward a collision.
+
+The HUD also reports the three masses, the time within the current 150-second
+cycle, and the launch seed.
 
 Slowfield reads `HKCU\Software\Qink\Slowfield` schema v2 when it is
 complete and valid. Otherwise it uses safe defaults and may read individually

@@ -7,6 +7,7 @@ use std::f64::consts::PI;
 
 use windows_sys::Win32::Graphics::OpenGL::*;
 
+use crate::scene::text::draw_vector_text;
 use crate::scene::{Frame, Scene, Viewport};
 
 const CYCLE_SECONDS: f32 = 140.0;
@@ -281,23 +282,40 @@ impl ZetaScene {
             emit_radial_glow(
                 center_x,
                 center_y,
-                (10.0 + flare * 68.0).min(radius * 0.8),
+                (8.0 + flare * 26.0).min(radius * 0.45),
                 1.0,
                 0.70,
                 0.25,
-                0.10 + flare * 0.34,
+                0.05 + flare * 0.16,
             );
-            glPointSize((3.5 + flare * 12.0).min(radius * 0.22));
-            glBegin(GL_POINTS);
-            glColor4f(1.0, 0.90, 0.48, 0.88);
-            glVertex2f(center_x, center_y);
-            glEnd();
+            emit_solid_disc(
+                center_x,
+                center_y,
+                (2.0 + flare * 2.2).min(radius * 0.05),
+                1.0,
+                0.90,
+                0.48,
+                0.46 + flare * 0.38,
+            );
 
-            glPointSize(8.0 + flare * 7.0);
-            glBegin(GL_POINTS);
-            glColor4f(red, green, blue, 1.0);
-            glVertex2f(current_x, current_y);
-            glEnd();
+            emit_radial_glow(
+                current_x,
+                current_y,
+                10.0 + flare * 10.0,
+                red,
+                green,
+                blue,
+                0.16,
+            );
+            emit_solid_disc(
+                current_x,
+                current_y,
+                4.0 + flare * 2.4,
+                red,
+                green,
+                blue,
+                1.0,
+            );
         }
     }
 }
@@ -319,6 +337,31 @@ unsafe fn emit_radial_glow(
         for index in 0..=SEGMENTS {
             let angle = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
             glColor4f(red, green, blue, 0.0);
+            glVertex2f(
+                center_x + angle.cos() * radius,
+                center_y + angle.sin() * radius,
+            );
+        }
+        glEnd();
+    }
+}
+
+unsafe fn emit_solid_disc(
+    center_x: f32,
+    center_y: f32,
+    radius: f32,
+    red: f32,
+    green: f32,
+    blue: f32,
+    alpha: f32,
+) {
+    const SEGMENTS: usize = 24;
+    unsafe {
+        glBegin(GL_TRIANGLE_FAN);
+        glColor4f(red, green, blue, alpha);
+        glVertex2f(center_x, center_y);
+        for index in 0..=SEGMENTS {
+            let angle = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
             glVertex2f(
                 center_x + angle.cos() * radius,
                 center_y + angle.sin() * radius,
@@ -376,54 +419,6 @@ unsafe fn draw_output_axes(center_x: f32, center_y: f32, radius: f32) {
         }
         draw_vector_text("RE(ZETA(S))", center_x + radius + 10.0, center_y + 8.0, 1.6);
         draw_vector_text("IM(ZETA(S))", center_x + 8.0, center_y - radius - 16.0, 1.6);
-    }
-}
-
-unsafe fn draw_vector_text(text: &str, left: f32, top: f32, scale: f32) {
-    const GLYPH_WIDTH: usize = 3;
-    let advance = scale * (GLYPH_WIDTH as f32 + 1.0);
-    unsafe {
-        glBegin(GL_QUADS);
-        for (character_index, character) in text.chars().enumerate() {
-            let rows = vector_glyph(character);
-            let glyph_left = left + character_index as f32 * advance;
-            for (row_index, row) in rows.into_iter().enumerate() {
-                for column_index in 0..GLYPH_WIDTH {
-                    if row & (1 << (GLYPH_WIDTH - column_index - 1)) == 0 {
-                        continue;
-                    }
-                    let x = glyph_left + column_index as f32 * scale;
-                    let y = top + row_index as f32 * scale;
-                    glVertex2f(x, y);
-                    glVertex2f(x + scale, y);
-                    glVertex2f(x + scale, y + scale);
-                    glVertex2f(x, y + scale);
-                }
-            }
-        }
-        glEnd();
-    }
-}
-
-fn vector_glyph(character: char) -> [u8; 5] {
-    match character.to_ascii_uppercase() {
-        '0' => [0b111, 0b101, 0b101, 0b101, 0b111],
-        '1' => [0b010, 0b110, 0b010, 0b010, 0b111],
-        '2' => [0b110, 0b001, 0b111, 0b100, 0b111],
-        '3' => [0b110, 0b001, 0b111, 0b001, 0b110],
-        '4' => [0b101, 0b101, 0b111, 0b001, 0b001],
-        '-' => [0b000, 0b000, 0b111, 0b000, 0b000],
-        '(' => [0b001, 0b010, 0b010, 0b010, 0b001],
-        ')' => [0b100, 0b010, 0b010, 0b010, 0b100],
-        'A' => [0b010, 0b101, 0b111, 0b101, 0b101],
-        'E' => [0b111, 0b100, 0b110, 0b100, 0b111],
-        'I' => [0b111, 0b010, 0b010, 0b010, 0b111],
-        'M' => [0b101, 0b111, 0b111, 0b101, 0b101],
-        'R' => [0b110, 0b101, 0b110, 0b101, 0b101],
-        'S' => [0b011, 0b100, 0b010, 0b001, 0b110],
-        'T' => [0b111, 0b010, 0b010, 0b010, 0b010],
-        'Z' => [0b111, 0b001, 0b010, 0b100, 0b111],
-        _ => [0; 5],
     }
 }
 
