@@ -43,6 +43,8 @@ const SOFTENING: f64 = 0.008;
 const EJECT_RADIUS: f64 = 6.0;
 const COLLISION_RADIUS: f64 = 0.012;
 const MINIMUM_MASS: f64 = 0.14;
+const OUTER_ECCENTRICITY_MINIMUM: f64 = 0.35;
+const OUTER_ECCENTRICITY_MAXIMUM: f64 = 0.48;
 const EVENT_HOLD_SECONDS: f32 = 7.0;
 const FADE_SECONDS: f32 = 1.6;
 const MAIN_MARGIN: f32 = 20.0;
@@ -380,11 +382,15 @@ fn sample_hierarchical(random: &mut Random) -> Triple {
     let inner_mass = first_mass + second_mass;
 
     let inner_semi_major = random.range(0.16, 0.30);
-    let outer_semi_major = inner_semi_major * random.range(4.8, 7.5);
+    // Use an unmistakably elliptical outer orbit. Sampling its periapsis,
+    // rather than its semi-major axis, retains the inner/outer clearance as
+    // eccentricity varies and avoids trading visual variety for instability.
+    let outer_periapsis = inner_semi_major * random.range(5.5, 6.8);
     let inner_eccentricity = random.range(0.0, 0.25);
     let (inner_position, inner_velocity) =
         orbital_state(random, inner_mass, inner_semi_major, inner_eccentricity);
-    let outer_eccentricity = random.range(0.0, 0.16);
+    let outer_eccentricity = random.range(OUTER_ECCENTRICITY_MINIMUM, OUTER_ECCENTRICITY_MAXIMUM);
+    let outer_semi_major = outer_periapsis / (1.0 - outer_eccentricity);
     let (outer_position, mut outer_velocity) =
         orbital_state(random, 1.0, outer_semi_major, outer_eccentricity);
     if random.one_in(6) {
@@ -1192,6 +1198,28 @@ mod tests {
         value.abs() <= tolerance
     }
 
+    fn outer_eccentricity(system: &Triple) -> f64 {
+        let first = system.bodies[0];
+        let second = system.bodies[1];
+        let outer = system.bodies[2];
+        let inner_mass = first.mass + second.mass;
+        let inner_position = Vec2::new(
+            (first.position.x * first.mass + second.position.x * second.mass) / inner_mass,
+            (first.position.y * first.mass + second.position.y * second.mass) / inner_mass,
+        );
+        let inner_velocity = Vec2::new(
+            (first.velocity.x * first.mass + second.velocity.x * second.mass) / inner_mass,
+            (first.velocity.y * first.mass + second.velocity.y * second.mass) / inner_mass,
+        );
+        let position = outer.position - inner_position;
+        let velocity = outer.velocity - inner_velocity;
+        let specific_energy = 0.5 * velocity.length_squared() - 1.0 / position.length();
+        let angular_momentum = position.x * velocity.y - position.y * velocity.x;
+        (1.0 + 2.0 * specific_energy * angular_momentum * angular_momentum)
+            .max(0.0)
+            .sqrt()
+    }
+
     #[test]
     fn rng_is_deterministic_and_bounded() {
         let mut first = Random::new(0x1234_5678);
@@ -1216,6 +1244,11 @@ mod tests {
                 assert!(body.mass >= 0.13);
             }
             assert!(system.minimum_separation() > 0.1);
+            let eccentricity = outer_eccentricity(&system);
+            assert!(
+                (0.34..=0.49).contains(&eccentricity),
+                "outer orbit should avoid an uninteresting near-circle: {eccentricity}"
+            );
         }
     }
 
@@ -1239,7 +1272,7 @@ mod tests {
             let screened = screen(system, 8.0).expect("hierarchical trial should survive");
             let drift = ((screened.energy() - before) / before.abs().max(1.0e-12)).abs();
             assert!(drift < 1.0e-6);
-            assert!(screened.maximum_radius() < 2.0);
+            assert!(screened.maximum_radius() < super::EJECT_RADIUS);
         }
     }
 
@@ -1258,7 +1291,7 @@ mod tests {
     #[ignore = "long soak test; run explicitly with --ignored"]
     fn hierarchical_samples_survive_a_full_cycle() {
         let mut random = Random::new(0xDEAD_BEEF);
-        for _ in 0..12 {
+        for _ in 0..48 {
             let system = sample_hierarchical(&mut random);
             assert!(
                 screen(system, 90.0).is_some(),
