@@ -8,7 +8,9 @@ one Rust application:
 
 - **Prime Field** — an Ulam-prime spiral whose spacing follows the continuous
   natural-number frontier, with the exact prime-counting function \(\pi(n)\)
-  compared with the logarithmic integral \(\operatorname{Li}(n)\).
+  compared with the logarithmic integral \(\operatorname{Li}(n)\), and a
+  signed-error panel for \(\pi(n)-\operatorname{Li}(n)\) inside an explicit
+  prime-counting error envelope.
 - **Gravity Field** — a procedural Schwarzschild-style black-hole scene.
 - **Flock Field** — a fixed-step predator/prey flocking simulation.
 - **Boltzmann Field** — a bounded hard-disk gas visualisation with velocity
@@ -95,6 +97,22 @@ and may become chaotic later in the cycle. Gravity embeds its canonical GLSL
 source at build time, uses the migrated 864-scene catalogue, and permits one GPU
 frame in flight. `legacy/` contains historical builds but is not a Slowfield
 entry point.
+
+Prime Field reserves a left-hand column for both charts; the Ulam spiral is
+centred in the remaining right-hand area and shrinks on narrow windows so the
+two never overlap. The panels are a comparison, not a proof of the Riemann
+hypothesis:
+
+- **π(n) / Li(n)** plots the exact prime-counting staircase against the
+  numerically integrated logarithmic integral through the current frontier.
+- **π(n) − Li(n)** plots the signed error. The shaded one-sided envelope is
+  Büthe's explicit bound (2018)
+  \(0<\operatorname{li}(n)-\pi(n)\le B(n)\) for \(2\le n\le10^{19}\), where
+  \(B(n)=\frac{\sqrt n}{\log n}\left(1.95+\frac{3.9}{\log n}+\frac{19.5}{\log^2 n}\right)\),
+  converted to the offset integral
+  \(\operatorname{Li}(n)=\operatorname{li}(n)-\operatorname{li}(2)\) used by
+  the chart. The observed error stays well inside the proven bound; the band
+  is not a fit to the curve.
 
 The Three Body Field's lower charts are integration diagnostics, not additional
 physics:

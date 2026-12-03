@@ -52,8 +52,11 @@ scene to render identically:
 
 - Prime Field derives reveal and zoom directly from time; it performs no
   backlog catch-up, and renders its precomputed exact \(\pi(n)\) staircase
-  alongside a numerical \(\operatorname{Li}(n)\) comparison curve when space
-  permits.
+  alongside a numerical \(\operatorname{Li}(n)\) comparison curve and a
+  signed-error panel with an explicit one-sided error envelope when space
+  permits. The charts occupy a left-hand column; the spiral is centred in the
+  remaining right-hand area and shrinks on narrow windows so the two never
+  overlap.
 - Zeta Field evaluates the eta-series analytic continuation of
   \(\zeta(\tfrac12+it)\) along a bounded precomputed critical-line path; it
   renders at most 45 frames per second.

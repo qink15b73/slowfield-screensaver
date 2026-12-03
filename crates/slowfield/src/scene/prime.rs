@@ -11,6 +11,17 @@ const MIN_ZOOM_RADIUS: f32 = 9.0;
 const CANVAS_HALF_EXTENT: f32 = 0.42;
 const CURVE_SAMPLE_COUNT: usize = 256;
 const CURVE_PANEL_MARGIN: f32 = 24.0;
+const FIELD_PANEL_GAP: f32 = 28.0;
+const CURVE_INSET: f32 = 11.0;
+/// The second panel needs enough vertical room to stay legible. Below this
+/// height the original prime-count chart still renders on its own.
+const ERROR_PANEL_MIN_HEIGHT: f32 = 480.0;
+/// Start the error panel at 10. Büthe's bound has large correction terms near
+/// 2; including them would pin the y-scale above its final value for the whole
+/// reveal. The first ten natural numbers occupy only a few milliseconds.
+const ERROR_CURVE_START: u32 = 10;
+const ERROR_BAND_SAMPLES: usize = 48;
+const LI_AT_TWO: f32 = 1.045_163_8;
 
 #[derive(Clone, Copy)]
 struct Color {
@@ -103,18 +114,44 @@ struct UlamPoint {
 struct PrimeCountPoint {
     number: u32,
     count: u32,
+    /// π(n) - Li(n) immediately after the jump at this prime.
+    difference: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct SmoothCountPoint {
-    number: u32,
-    estimate: f32,
+#[derive(Clone, Copy)]
+struct PanelRect {
+    left: f32,
+    top: f32,
+    width: f32,
+    height: f32,
+}
+
+impl PanelRect {
+    fn right(self) -> f32 {
+        self.left + self.width
+    }
+
+    fn bottom(self) -> f32 {
+        self.top + self.height
+    }
+
+    fn inset(self, amount: f32) -> Self {
+        Self {
+            left: self.left + amount,
+            top: self.top + amount,
+            width: self.width - amount * 2.0,
+            height: self.height - amount * 2.0,
+        }
+    }
 }
 
 struct PrimeCountCurve {
     maximum_number: u32,
     exact: Vec<PrimeCountPoint>,
-    logarithmic_integral: Vec<SmoothCountPoint>,
+    /// Li(n) for every integer from 2 through maximum_number. Keeping the
+    /// running integral indexed by n avoids the large interpolation error a
+    /// sparse sample table would have near x = 2.
+    integral_at: Vec<f32>,
 }
 
 struct PrimeFrame {
@@ -370,18 +407,14 @@ impl PrimeScene {
     }
 
     unsafe fn draw_prime_count_curve(&self, width: f32, height: f32, lit_number: u32) {
-        if width < 640.0 || height < 400.0 {
+        let Some((panel, _)) = curve_panels(width, height) else {
             return;
-        }
-        let panel_width = (width * 0.285).clamp(250.0, 380.0);
-        let panel_height = (height * 0.205).clamp(116.0, 172.0);
-        let panel_left = CURVE_PANEL_MARGIN;
-        let panel_top = height - panel_height - CURVE_PANEL_MARGIN;
-        let inset = 11.0;
-        let graph_left = panel_left + inset;
-        let graph_top = panel_top + inset;
-        let graph_width = panel_width - inset * 2.0;
-        let graph_height = panel_height - inset * 2.0;
+        };
+        let graph = panel.inset(CURVE_INSET);
+        let graph_left = graph.left;
+        let graph_top = graph.top;
+        let graph_width = graph.width;
+        let graph_height = graph.height;
         let curve = &self.count_curve;
         let cursor = lit_number.min(curve.maximum_number);
         let current_count = curve.exact.partition_point(|point| point.number <= cursor) as f32;
@@ -400,23 +433,10 @@ impl PrimeScene {
             )
         };
         unsafe {
+            draw_curve_panel(panel, (0.30, 0.70, 0.92, 0.28));
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glColor4f(0.004, 0.016, 0.038, 0.86);
-            glBegin(GL_QUADS);
-            glVertex2f(panel_left, panel_top);
-            glVertex2f(panel_left + panel_width, panel_top);
-            glVertex2f(panel_left + panel_width, panel_top + panel_height);
-            glVertex2f(panel_left, panel_top + panel_height);
-            glEnd();
-
             glLineWidth(1.0);
             glColor4f(0.30, 0.70, 0.92, 0.28);
-            glBegin(GL_LINE_LOOP);
-            glVertex2f(panel_left, panel_top);
-            glVertex2f(panel_left + panel_width, panel_top);
-            glVertex2f(panel_left + panel_width, panel_top + panel_height);
-            glVertex2f(panel_left, panel_top + panel_height);
-            glEnd();
             glBegin(GL_LINES);
             for division in 1..4 {
                 let y = graph_top + graph_height * division as f32 / 4.0;
@@ -434,23 +454,14 @@ impl PrimeScene {
             glLineWidth(2.1);
             glColor4f(1.0, 0.66, 0.28, 0.92);
             glBegin(GL_LINE_STRIP);
-            let visible_estimates = curve
-                .logarithmic_integral
-                .iter()
-                .copied()
-                .take_while(|point| point.number <= cursor)
-                .collect::<Vec<_>>();
-            for point in &visible_estimates {
-                let (x, y) = project(point.number, point.estimate);
+            let sample_count = CURVE_SAMPLE_COUNT
+                .min(cursor.saturating_sub(1) as usize)
+                .max(2);
+            for index in 0..sample_count {
+                let fraction = index as f32 / (sample_count - 1) as f32;
+                let number = 2 + ((cursor - 2) as f32 * fraction) as u32;
+                let (x, y) = project(number, curve.logarithmic_integral_at(number));
                 glVertex2f(x, y);
-            }
-            if let Some(last) = visible_estimates.last().copied()
-                && last.number < cursor
-            {
-                let (start_x, start_y) = project(last.number, last.estimate);
-                let (end_x, end_y) = project(cursor, curve.logarithmic_integral_at(cursor));
-                glVertex2f(start_x, start_y);
-                glVertex2f(end_x, end_y);
             }
             glEnd();
 
@@ -477,6 +488,118 @@ impl PrimeScene {
             glEnd();
         }
     }
+
+    unsafe fn draw_prime_error_curve(&self, width: f32, height: f32, lit_number: u32) {
+        if height < ERROR_PANEL_MIN_HEIGHT {
+            return;
+        }
+        let Some((_, panel)) = curve_panels(width, height) else {
+            return;
+        };
+        let curve = &self.count_curve;
+        let cursor = lit_number.min(curve.maximum_number);
+        if cursor <= ERROR_CURVE_START {
+            return;
+        }
+        let graph = panel.inset(CURVE_INSET);
+        let start = ERROR_CURVE_START;
+        let span = (cursor - start) as f32;
+
+        // The displayed y-range must cover every sampled envelope value, not
+        // only the current frontier, or the early part of the band clips.
+        let mut maximum_bound = 0.0_f32;
+        for index in 0..=ERROR_BAND_SAMPLES {
+            let fraction = index as f32 / ERROR_BAND_SAMPLES as f32;
+            let number = start as f32 + span * fraction;
+            maximum_bound = maximum_bound.max(prime_error_bound(number));
+        }
+        let upper_value = LI_AT_TWO * 1.02;
+        let lower_value = LI_AT_TWO - maximum_bound * 1.06;
+        let value_span = (upper_value - lower_value).max(1.0);
+        let project = |number: f32, value: f32| {
+            (
+                graph.left + (number - start as f32) / span * graph.width,
+                graph.top + (upper_value - value) / value_span * graph.height,
+            )
+        };
+
+        unsafe {
+            draw_curve_panel(panel, (0.96, 0.38, 0.68, 0.24));
+
+            // Büthe's explicit bound for the un-offset logarithmic integral is
+            // 0 < li(n) - π(n) <= B(n) on 2 <= n <= 10^19, with
+            // B(n) = (sqrt(n)/log n)(1.95 + 3.9/log n + 19.5/log² n).
+            // This chart uses Li(n) = li(n) - li(2), so the same statement is
+            // li(2) - B(n) <= π(n) - Li(n) < li(2). The shaded strip is that
+            // one-sided envelope: a proven upper bound, not a fitted error.
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glColor4f(0.96, 0.38, 0.68, 0.13);
+            glBegin(GL_TRIANGLE_STRIP);
+            for index in 0..=ERROR_BAND_SAMPLES {
+                let fraction = index as f32 / ERROR_BAND_SAMPLES as f32;
+                let number = start as f32 + span * fraction;
+                let lower = LI_AT_TWO - prime_error_bound(number);
+                let (x, y_upper) = project(number, LI_AT_TWO);
+                glVertex2f(x, y_upper);
+                let (_, y_lower) = project(number, lower);
+                glVertex2f(x, y_lower);
+            }
+            glEnd();
+
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glLineWidth(1.0);
+            glColor4f(0.96, 0.38, 0.68, 0.30);
+            glBegin(GL_LINE_STRIP);
+            for index in 0..=ERROR_BAND_SAMPLES {
+                let fraction = index as f32 / ERROR_BAND_SAMPLES as f32;
+                let number = start as f32 + span * fraction;
+                let lower = LI_AT_TWO - prime_error_bound(number);
+                let (x, y) = project(number, lower);
+                glVertex2f(x, y);
+            }
+            glEnd();
+
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glLineWidth(1.0);
+            glColor4f(0.30, 0.70, 0.92, 0.22);
+            glBegin(GL_LINES);
+            let (zero_left, zero_y) = project(start as f32, 0.0);
+            let (zero_right, _) = project(cursor as f32, 0.0);
+            glVertex2f(zero_left, zero_y);
+            glVertex2f(zero_right, zero_y);
+            glEnd();
+
+            // π(n) is constant between primes, so the signed error falls
+            // smoothly as Li(n) grows and jumps up by one at each prime. The
+            // staircase is drawn from the exact prime list rather than sampled.
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glLineWidth(1.6);
+            glColor4f(0.98, 0.46, 0.72, 0.94);
+            glBegin(GL_LINE_STRIP);
+            let mut started = false;
+            for point in &curve.exact {
+                if point.number < start {
+                    continue;
+                }
+                if point.number > cursor {
+                    break;
+                }
+                let (before_x, before_y) = project(point.number as f32, point.difference - 1.0);
+                glVertex2f(before_x, before_y);
+                let (after_x, after_y) = project(point.number as f32, point.difference);
+                glVertex2f(after_x, after_y);
+                started = true;
+            }
+            if started {
+                let visible = curve.exact.partition_point(|point| point.number <= cursor);
+                let last = curve.exact[visible - 1];
+                let end_value = last.count as f32 - curve.logarithmic_integral_at(cursor);
+                let (x, y) = project(cursor as f32, end_value);
+                glVertex2f(x, y);
+            }
+            glEnd();
+        }
+    }
 }
 
 impl Default for PrimeCountCurve {
@@ -484,28 +607,18 @@ impl Default for PrimeCountCurve {
         Self {
             maximum_number: 2,
             exact: Vec::new(),
-            logarithmic_integral: Vec::new(),
+            integral_at: Vec::new(),
         }
     }
 }
 
 impl PrimeCountCurve {
     fn logarithmic_integral_at(&self, number: u32) -> f32 {
-        let index = self
-            .logarithmic_integral
-            .partition_point(|point| point.number <= number);
-        match (
-            self.logarithmic_integral.get(index.saturating_sub(1)),
-            self.logarithmic_integral.get(index),
-        ) {
-            (Some(lower), Some(upper)) if upper.number > lower.number => {
-                let fraction =
-                    (number - lower.number) as f32 / (upper.number - lower.number) as f32;
-                lower.estimate + (upper.estimate - lower.estimate) * fraction
-            }
-            (Some(lower), _) => lower.estimate,
-            _ => 0.0,
-        }
+        self.integral_at
+            .get(number as usize)
+            .copied()
+            .or_else(|| self.integral_at.last().copied())
+            .unwrap_or(0.0)
     }
 }
 
@@ -524,14 +637,15 @@ impl Scene for PrimeScene {
         let palette = PALETTES[self.scene_index % PALETTES.len()];
         let width = self.viewport.width as f32;
         let height = self.viewport.height as f32;
-        let center = (width * 0.5, height * 0.5);
+        let layout = prime_layout(width, height);
+        let center = layout.center;
         let revealed_number = self.revealed_number(scene_time);
         let lit_number = (revealed_number.floor() as u32).max(2);
         // A side of sqrt(n) contains n natural numbers. The half-extent is
         // sqrt(n)/2, so scale is exactly proportional to 1/sqrt(n). The
         // rendering does not depend on the count of primes and never clamps to
         // an integer ring, avoiding visible per-ring zoom steps.
-        let canvas_radius = width.min(height) * CANVAS_HALF_EXTENT;
+        let canvas_radius = layout.canvas_radius;
         let field_radius = (revealed_number.sqrt() * 0.5).max(1.0);
         let scale = canvas_radius / field_radius.max(MIN_ZOOM_RADIUS);
         unsafe {
@@ -557,6 +671,7 @@ impl Scene for PrimeScene {
                 field_radius,
             });
             self.draw_prime_count_curve(width, height, lit_number);
+            self.draw_prime_error_curve(width, height, lit_number);
             glDisable(GL_BLEND);
         }
         true
@@ -575,33 +690,10 @@ impl Scene for PrimeScene {
 }
 
 fn generate_prime_count_curve(points: &[UlamPoint], maximum_number: u32) -> PrimeCountCurve {
-    const LI_AT_TWO: f32 = 1.045_163_8;
-    let mut exact = Vec::with_capacity(points.len());
-    for (index, point) in points.iter().enumerate() {
-        exact.push(PrimeCountPoint {
-            number: point.number,
-            count: (index + 1) as u32,
-        });
-    }
-
-    let sample_count = CURVE_SAMPLE_COUNT
-        .min(maximum_number.saturating_sub(1) as usize)
-        .max(2);
-    let mut logarithmic_integral = Vec::with_capacity(sample_count);
-    let mut sample_index = 0;
-    let mut next_sample = 2_u32;
+    let mut integral_at = vec![0.0_f32; maximum_number as usize + 1];
     let mut integral = LI_AT_TWO;
     for number in 2..=maximum_number {
-        while sample_index < sample_count && number >= next_sample {
-            logarithmic_integral.push(SmoothCountPoint {
-                number,
-                estimate: integral,
-            });
-            sample_index += 1;
-            next_sample = 2
-                + ((maximum_number.saturating_sub(2) as u64 * sample_index as u64)
-                    / (sample_count.saturating_sub(1) as u64)) as u32;
-        }
+        integral_at[number as usize] = integral;
         if number < maximum_number {
             let left = number as f32;
             let right = (number + 1) as f32;
@@ -610,19 +702,109 @@ fn generate_prime_count_curve(points: &[UlamPoint], maximum_number: u32) -> Prim
             integral += 0.5 * (1.0 / left.ln() + 1.0 / right.ln());
         }
     }
-    if logarithmic_integral
-        .last()
-        .is_none_or(|point| point.number != maximum_number)
-    {
-        logarithmic_integral.push(SmoothCountPoint {
-            number: maximum_number,
-            estimate: integral,
+
+    let mut exact = Vec::with_capacity(points.len());
+    for (index, point) in points.iter().enumerate() {
+        let count = (index + 1) as u32;
+        let estimate = integral_at
+            .get(point.number as usize)
+            .copied()
+            .unwrap_or(0.0);
+        exact.push(PrimeCountPoint {
+            number: point.number,
+            count,
+            difference: count as f32 - estimate,
         });
     }
+
     PrimeCountCurve {
         maximum_number,
         exact,
-        logarithmic_integral,
+        integral_at,
+    }
+}
+
+/// Büthe's explicit bound for the un-offset logarithmic integral:
+/// 0 < li(n) - π(n) <= (sqrt(n)/log n)(1.95 + 3.9/log n + 19.5/log² n)
+/// for 2 <= n <= 10^19. The scene stays far below that upper limit.
+fn prime_error_bound(number: f32) -> f32 {
+    let log = number.ln();
+    (number.sqrt() / log) * (1.95 + 3.9 / log + 19.5 / (log * log))
+}
+
+#[derive(Clone, Copy)]
+struct PrimeLayout {
+    center: (f32, f32),
+    canvas_radius: f32,
+}
+
+/// Prime Field uses two columns: the charts stay on the left and the spiral is
+/// centred in the remaining right area. The canvas radius shrinks on narrow
+/// windows so the grid and the full spiral never reach the panels.
+fn prime_layout(width: f32, height: f32) -> PrimeLayout {
+    let panel_right = curve_panels(width, height)
+        .map(|(count, _)| count.right())
+        .unwrap_or(0.0);
+    let right_edge = width - CURVE_PANEL_MARGIN;
+    let (center_x, available_half_width) = if panel_right > 0.0 {
+        let left_edge = panel_right + FIELD_PANEL_GAP;
+        (
+            (left_edge + right_edge) * 0.5,
+            ((right_edge - left_edge) * 0.5).max(1.0),
+        )
+    } else {
+        (width * 0.5, (width * 0.5).max(1.0))
+    };
+    PrimeLayout {
+        center: (center_x, height * 0.5),
+        canvas_radius: (width.min(height) * CANVAS_HALF_EXTENT).min(available_half_width),
+    }
+}
+
+fn curve_panels(width: f32, height: f32) -> Option<(PanelRect, PanelRect)> {
+    if width < 640.0 || height < 400.0 {
+        return None;
+    }
+    let panel_width = (width * 0.285).clamp(250.0, 380.0);
+    let panel_height = (height * 0.205).clamp(116.0, 172.0);
+    let gap = (height * 0.014).clamp(7.0, 14.0);
+    let count_top = height - panel_height - CURVE_PANEL_MARGIN;
+    let error_top = count_top - panel_height - gap;
+    Some((
+        PanelRect {
+            left: CURVE_PANEL_MARGIN,
+            top: count_top,
+            width: panel_width,
+            height: panel_height,
+        },
+        PanelRect {
+            left: CURVE_PANEL_MARGIN,
+            top: error_top,
+            width: panel_width,
+            height: panel_height,
+        },
+    ))
+}
+
+unsafe fn draw_curve_panel(panel: PanelRect, border: (f32, f32, f32, f32)) {
+    unsafe {
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(0.004, 0.016, 0.038, 0.86);
+        glBegin(GL_QUADS);
+        glVertex2f(panel.left, panel.top);
+        glVertex2f(panel.right(), panel.top);
+        glVertex2f(panel.right(), panel.bottom());
+        glVertex2f(panel.left, panel.bottom());
+        glEnd();
+
+        glLineWidth(1.0);
+        glColor4f(border.0, border.1, border.2, border.3);
+        glBegin(GL_LINE_LOOP);
+        glVertex2f(panel.left, panel.top);
+        glVertex2f(panel.right(), panel.top);
+        glVertex2f(panel.right(), panel.bottom());
+        glVertex2f(panel.left, panel.bottom());
+        glEnd();
     }
 }
 
@@ -713,7 +895,8 @@ fn mix_bits(mut value: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        FieldShape, GROWTH_SECONDS, PrimeScene, generate_points, generate_prime_count_curve,
+        CURVE_PANEL_MARGIN, FIELD_PANEL_GAP, FieldShape, GROWTH_SECONDS, LI_AT_TWO, PrimeScene,
+        curve_panels, generate_points, generate_prime_count_curve, prime_error_bound, prime_layout,
         spiral_coordinate,
     };
 
@@ -768,10 +951,53 @@ mod tests {
         assert_eq!(curve.exact[0].number, 2);
         assert_eq!(curve.exact[0].count, 1);
         assert_eq!(curve.exact.last().map(|point| point.count), Some(9));
-        assert_eq!(
-            curve.logarithmic_integral.last().map(|point| point.number),
-            Some(25)
-        );
+        assert_eq!(curve.integral_at.len(), 26);
         assert!(curve.logarithmic_integral_at(25) > 9.0);
+    }
+
+    #[test]
+    fn field_layout_keeps_the_spiral_clear_of_the_charts() {
+        for (width, height) in [(640.0, 400.0), (960.0, 580.0), (1920.0, 1080.0)] {
+            let layout = prime_layout(width, height);
+            let (count_panel, _) = curve_panels(width, height).unwrap();
+            assert!(
+                layout.center.0 - layout.canvas_radius
+                    >= count_panel.right() + FIELD_PANEL_GAP - 0.01
+            );
+            assert!(layout.center.0 + layout.canvas_radius <= width - CURVE_PANEL_MARGIN + 0.01);
+        }
+    }
+
+    #[test]
+    fn signed_error_starts_at_one_minus_li_at_two() {
+        let points = generate_points(5, 7);
+        let curve = generate_prime_count_curve(&points, 25);
+        let first = curve.exact[0];
+        assert_eq!(first.number, 2);
+        assert!((first.difference - (1.0 - LI_AT_TWO)).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn signed_error_is_negative_and_stays_inside_buthe_envelope() {
+        let points = generate_points(401, 7);
+        let curve = generate_prime_count_curve(&points, 401 * 401);
+        assert!(curve.exact.len() > 100);
+        for point in &curve.exact {
+            let bound = prime_error_bound(point.number as f32);
+            assert!(
+                point.difference <= LI_AT_TWO + 1.0e-4,
+                "unexpected positive error at {}: {}",
+                point.number,
+                point.difference
+            );
+            assert!(
+                point.difference >= LI_AT_TWO - bound - 1.0e-4,
+                "Büthe envelope exceeded at {}: {} < {}",
+                point.number,
+                point.difference,
+                LI_AT_TWO - bound
+            );
+        }
+        assert!(curve.exact.last().unwrap().difference < 0.0);
     }
 }
