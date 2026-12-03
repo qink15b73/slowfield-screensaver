@@ -34,10 +34,14 @@ const PREVIEW_TRAIL_CAPACITY: usize = 96;
 const STAT_SAMPLE_SECONDS: f32 = 0.3;
 const HISTORY_CAPACITY: usize = 240;
 
-const TRIAL_LIMIT: usize = 64;
-const WILDCARD_ONE_IN: u32 = 12;
+const HIERARCHICAL_TRIAL_LIMIT: usize = 64;
+const WIDE_TRIAL_LIMIT: usize = 12;
+const WIDE_CONFIGURATION_ONE_IN: u32 = 2;
+const WILDCARD_ONE_IN: u32 = 8;
 const HIERARCHICAL_SCREEN_SECONDS: f64 = 6.0;
-const SCREEN_SECONDS: f64 = CYCLE_SECONDS as f64 * SIM_SECONDS_PER_WALL_SECOND + 8.0;
+// A democratic triple need only establish a readable opening phase. It may
+// become chaotic later in the display cycle; that contrast is intentional.
+const WIDE_SCREEN_SECONDS: f64 = 30.0;
 const SAFE_SEPARATION: f64 = 0.075;
 const SOFTENING: f64 = 0.008;
 const EJECT_RADIUS: f64 = 6.0;
@@ -1037,15 +1041,17 @@ fn next_system(random: &mut Random) -> (Triple, Family) {
     if random.one_in(WILDCARD_ONE_IN) {
         return (sample_wildcard(random), Family::Wildcard);
     }
-    if random.one_in(4) {
-        let candidate = sample_wide(random, 0.45, 0.75);
-        // `screen` returns the advanced trial state; display the original so the
-        // screened interval starts at the first rendered frame.
-        if screen(candidate, SCREEN_SECONDS).is_some() {
-            return (candidate, Family::Wide);
+    if random.one_in(WIDE_CONFIGURATION_ONE_IN) {
+        for _ in 0..WIDE_TRIAL_LIMIT {
+            let candidate = sample_wide(random, 0.45, 0.75);
+            // `screen` returns the advanced trial state; display the original so
+            // the screened interval starts at the first rendered frame.
+            if screen(candidate, WIDE_SCREEN_SECONDS).is_some() {
+                return (candidate, Family::Wide);
+            }
         }
     }
-    for _ in 0..TRIAL_LIMIT {
+    for _ in 0..HIERARCHICAL_TRIAL_LIMIT {
         let candidate = sample_hierarchical(random);
         if screen(candidate, HIERARCHICAL_SCREEN_SECONDS).is_some() {
             return (candidate, Family::Hierarchical);

@@ -89,9 +89,12 @@ rather than applying the divergent Dirichlet series there. Three Body Field
 samples a mostly hierarchical triple, screens candidates with a bounded trial
 integration, and treats its energy-drift chart as a self-check rather than a
 proof of long-term predictability. Its wildcard configurations may eject or
-collide on screen. Gravity embeds its canonical GLSL source at build time, uses
-the migrated 864-scene catalogue, and permits one GPU frame in flight. `legacy/`
-contains historical builds but is not a Slowfield entry point.
+collide on screen. It also samples screened democratic triples more often than
+the hierarchical fallback; those are screened only for a readable opening phase
+and may become chaotic later in the cycle. Gravity embeds its canonical GLSL
+source at build time, uses the migrated 864-scene catalogue, and permits one GPU
+frame in flight. `legacy/` contains historical builds but is not a Slowfield
+entry point.
 
 The Three Body Field's lower charts are integration diagnostics, not additional
 physics:

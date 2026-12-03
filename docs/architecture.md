@@ -64,11 +64,13 @@ scene to render identically:
   the GPU is busy.
 - Three Body Field advances a bounded 480 Hz planar three-body integration at a
   0.55 simulation-time scale. Stable candidates are screened before display; a
-  small wildcard fraction skips that screen. Its camera follows the mass-weighted
-  barycentre and fixes one world-space framing for the whole configuration
-  instead of tracking the bodies' current extent. It renders at most 60 frames
-  per second. Trail history is capped at 240 points per body (96 in preview),
-  with older samples fading toward the background.
+  small wildcard fraction skips that screen. A more frequent democratic-wide
+  family is screened only through its opening phase, permitting a later
+  on-screen instability; the hierarchical family is the stable fallback. Its
+  camera follows the mass-weighted barycentre and fixes one world-space framing
+  for the whole configuration instead of tracking the bodies' current extent.
+  It renders at most 60 frames per second. Trail history is capped at 240 points
+  per body (96 in preview), with older samples fading toward the background.
 
 In full-screen Random mode, a scene hands off to a different field only at its
 own cycle boundary: Prime after reveal plus hold, Gravity on its catalogue
