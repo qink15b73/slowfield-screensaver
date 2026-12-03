@@ -34,7 +34,7 @@ Each screenshot is an actual 5-second frame from the Windows live-preview mode.
 | Flock Field | Boltzmann Field |
 | ![Flock Field: five seconds into the flock simulation](docs/screenshots/flock-field.png) | ![Boltzmann Field: five seconds into the hard-disk gas simulation](docs/screenshots/boltzmann-field.png) |
 | Zeta Field | Three Body Field |
-| ![Zeta Field: five seconds into the complex zeta curve](docs/screenshots/zeta-field.png) | A seeded hierarchical triple with a screened lifetime; this field intentionally has no historical screenshot. |
+| ![Zeta Field: five seconds into the complex zeta curve](docs/screenshots/zeta-field.png) | ![Three Body Field: five seconds into a screened three-body simulation](docs/screenshots/three-body-field.png) |
 
 The working default chooses one available field randomly at launch. The native
 `/c` settings window permits choosing one fixed field and adjusting the

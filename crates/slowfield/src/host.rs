@@ -33,8 +33,10 @@ const WINDOW_CLASS: &CStr = c"SlowfieldScreensaver";
 const WINDOW_TITLE: &CStr = c"Slowfield";
 const FRAME_TIMER_ID: usize = 1;
 const FRAME_INTERVAL_MS: u32 = 4;
-const ADJUSTMENT_WIDTH: i32 = 1120;
-const ADJUSTMENT_HEIGHT: i32 = 760;
+/// The live-preview client area matches the repository gallery. The outer
+/// window is expanded for its title bar and borders when it is created.
+const ADJUSTMENT_CLIENT_WIDTH: i32 = 960;
+const ADJUSTMENT_CLIENT_HEIGHT: i32 = 627;
 const CONFIG_KEY: &CStr = c"Software\\Qink\\Slowfield";
 const CONFIG_SCHEMA_VALUE: &CStr = c"ConfigSchemaVersion";
 const CONFIG_SELECTION_VALUE: &CStr = c"LaunchSelection";
@@ -1140,15 +1142,27 @@ unsafe fn create_window(
                 preview_parent,
             )
         }
-        RunMode::Adjustment => (
-            WS_OVERLAPPEDWINDOW,
-            0,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            ADJUSTMENT_WIDTH,
-            ADJUSTMENT_HEIGHT,
-            std::ptr::null_mut(),
-        ),
+        RunMode::Adjustment => {
+            let mut rect = RECT {
+                left: 0,
+                top: 0,
+                right: ADJUSTMENT_CLIENT_WIDTH,
+                bottom: ADJUSTMENT_CLIENT_HEIGHT,
+            };
+            // Create the intended *client* dimensions, rather than treating a
+            // decorated outer-window size as a drawing size. This keeps the
+            // live-preview viewport stable and avoids a post-show resize.
+            unsafe { AdjustWindowRectEx(&mut rect, WS_OVERLAPPEDWINDOW, 0, 0) };
+            (
+                WS_OVERLAPPEDWINDOW,
+                0,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                std::ptr::null_mut(),
+            )
+        }
         RunMode::Fullscreen => (
             WS_POPUP,
             WS_EX_TOPMOST | WS_EX_NOACTIVATE,
